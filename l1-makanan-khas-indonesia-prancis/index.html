@@ -1,0 +1,768 @@
+
+	<!DOCTYPE html>
+	<html lang="fr">
+		<head>
+			<meta charset="utf-8">
+			<meta name="viewport" content="width=device-width, height=device-height, viewport-fit=cover, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+			<meta name="description" content="Digipad permet de créer des murs multimédias collaboratifs.">
+			<meta name="robots" content="index, nofollow">
+			<meta name="theme-color" content="#00ced1">
+			<meta property="og:title" content="Digipad by La Digitale">
+			<meta property="og:description" content="Digipad permet de créer des murs multimédias collaboratifs.">
+			<meta property="og:type" content="website">
+			<meta property="og:locale" content="fr_FR">
+			<title>Digipad by La Digitale</title>
+			<link rel="icon" type="image/png" href="./static/img/favicon.png">
+			<link rel="stylesheet" href="./static/css/destyle.css">
+			<link rel="stylesheet" href="./static/css/main.css">
+			<link rel="stylesheet" href="./static/css/pad.css">
+			<link rel="stylesheet" href="./static/css/jspanel.css">
+			<script src="./static/js/vue.js" type="text/javascript"></script>
+			<script src="./static/js/vue-masonry-css.js" type="text/javascript"></script>
+			<script src="./static/js/jspanel.js" type="text/javascript"></script>
+		</head>
+		<body>
+			<noscript>
+				<strong>Veuillez activer Javascript dans votre navigateur pour afficher ce contenu.</strong>
+			</noscript>
+			<div id="app">
+				<main id="page" :class="pad.affichage">
+					<header v-if="!chargement">
+						<span id="titre" :class="{'tronque': titreTronque}" :title="titreTronque ? texteTitre : null" @click="basculerInfobulleTitre">{{ pad.titre }}</span>
+						<div id="infobulle-titre" aria-hidden="true" v-if="infobulleTitre" @click="infobulleTitre = false">{{ texteTitre }}</div>
+					</header>
+
+					<div id="pad" :class="{'fond-personnalise': pad.fond.substring(0, 1) !== '#' && !pad.fond.includes('/img/') && (!pad.hasOwnProperty('fondRepete') || pad.fondRepete === 'desactive'), 'fond-personnalise-repete': pad.fond.substring(0, 1) !== '#' && !pad.fond.includes('/img/') && pad.hasOwnProperty('fondRepete') && pad.fondRepete === 'active'}" :style="definirFond(pad.fond)" v-if="!chargement">
+						<!-- Affichage mur -->
+						<masonry id="blocs" class="mur" :cols="definirLargeurCapsules()" :gutter="0" v-if="pad.affichage === 'mur'">
+							<div :id="item.bloc" class="bloc" v-for="(item, indexItem) in blocs" :style="{'border-color': item.couleur}" :data-bloc="item.bloc" :key="'bloc' + indexItem">
+								<div class="contenu">
+									<div class="titre" v-if="item.titre !== ''" :style="{'background': eclaircirCouleur(item.couleur)}">
+										<span>{{ item.titre }}</span>
+									</div>
+									<div class="texte" v-if="item.texte !== ''" v-html="item.texte"></div>
+									<div class="media" v-if="item.media !== ''">
+										<button type="button" class="bouton-image" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-if="item.type === 'image'" @click="afficherVisionneuse(item)"><img :src="'./fichiers/' + item.media" :alt="definirTexteAlternatif(item)"></button>
+										<button type="button" class="bouton-image" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-else-if="item.type === 'lien-image'" @click="afficherVisionneuse(item)"><img :src="item.media" :alt="definirTexteAlternatif(item)"></button>
+										<button type="button" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-else-if="item.type === 'audio' || item.type === 'video' || item.type === 'embed'" @click="afficherVisionneuse(item)"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></button>
+										<button type="button" :disabled="disabled" title="Ouvrir le document dans un nouvel onglet" aria-label="Ouvrir le document dans un nouvel onglet" v-else-if="item.type === 'document' || item.type === 'pdf' || item.type === 'office'" @click="afficherMedia(item)"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></button>
+										<a :href="item.media" title="Ouvrir le lien dans un nouvel onglet" aria-label="Ouvrir le lien dans un nouvel onglet" target="_blank" v-else-if="item.type === 'lien'"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></a>
+										<a :href="'./fichiers/' + item.media" title="Télécharger" aria-label="Télécharger" download v-else><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></a>
+									</div>
+									<div class="etiquettes" v-if="pad.etiquettes === 'activees' && item.etiquettes && item.etiquettes.length > 0">
+										<span class="etiquette" v-for="(etiquette, indexEtiquette) in item.etiquettes" :style="{'background': eclaircirCouleur(etiquette.couleur), 'border-color': etiquette.couleur, 'color': etiquette.couleur}" :key="'etiquette_' + indexEtiquette">{{ etiquette.nom }}</span>
+									</div>
+									<div class="evaluation" v-if="pad.evaluations === 'activees' && definirEvaluationCapsule(item.listeEvaluations) > 0">
+										<span class="etoiles" :title="definirEtoiles(item.listeEvaluations)">
+											<i class="material-icons" aria-hidden="true" v-for="etoile in definirEvaluationCapsule(item.listeEvaluations)" :key="'etoilepleine_' + etoile">star</i>
+											<i class="material-icons" aria-hidden="true" v-for="etoile in (5 - definirEvaluationCapsule(item.listeEvaluations))" :key="'etoilevide_' + etoile">star_outline</i>
+											<span>({{ item.listeEvaluations.length }})</span>
+										</span>
+									</div>
+									<div class="action" :style="{'color': item.couleur}">
+										<button type="button" :disabled="disabled" title="Afficher les commentaires" aria-label="Afficher les commentaires" class="bouton" @click="ouvrirModaleCommentaires(item.bloc, item.titre)" v-if="pad.commentaires === 'actives' && item.commentaires > 0"><i class="material-icons" aria-hidden="true">comment</i><span class="badge">{{ item.commentaires }}</span></button>
+										<button type="button" :disabled="disabled" title="Informations de la capsule" aria-label="Informations de la capsule" class="bouton info" :data-description="item.info"><i class="material-icons" aria-hidden="true">info</i></button>
+										<span class="media-type" v-if="item.media !== ''"><i class="material-icons" aria-hidden="true">{{ definirIconeMedia(item) }}</i></span>
+									</div>
+								</div>
+							</div>
+						</masonry>
+						<!-- Affichage flux vertical -->
+						<div id="blocs" class="flux-vertical" :class="{'large': pad.hasOwnProperty('largeur') && pad.largeur === 'large'}" v-else-if="pad.affichage === 'flux-vertical'">
+							<div :id="item.bloc" class="bloc" v-for="(item, indexItem) in blocs" :style="{'border-color': item.couleur}" :data-bloc="item.bloc" :key="'bloc' + indexItem">
+								<div class="contenu">
+									<div class="titre" v-if="item.titre !== ''" :style="{'background': eclaircirCouleur(item.couleur)}">
+										<span>{{ item.titre }}</span>
+									</div>
+									<div class="texte" v-if="item.texte !== ''" v-html="item.texte"></div>
+									<div class="media" v-if="item.media !== ''">
+										<button type="button" class="bouton-image" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-if="item.type === 'image'" @click="afficherVisionneuse(item)"><img :src="'./fichiers/' + item.media" :alt="definirTexteAlternatif(item)"></button>
+										<button type="button" class="bouton-image" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-else-if="item.type === 'lien-image'" @click="afficherVisionneuse(item)"><img :src="item.media" :alt="definirTexteAlternatif(item)"></button>
+										<button type="button" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-else-if="item.type === 'audio' || item.type === 'video' || item.type === 'embed'" @click="afficherVisionneuse(item)"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></button>
+										<button type="button" :disabled="disabled" title="Ouvrir le document dans un nouvel onglet" aria-label="Ouvrir le document dans un nouvel onglet" v-else-if="item.type === 'document' || item.type === 'pdf' || item.type === 'office'" @click="afficherMedia(item)"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></button>
+										<a :href="item.media" target="_blank" title="Ouvrir le lien dans un nouvel onglet" aria-label="Ouvrir le lien dans un nouvel onglet" v-else-if="item.type === 'lien'"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></a>
+										<a :href="'./fichiers/' + item.media" title="Télécharger" aria-label="Télécharger" download v-else><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></a>
+									</div>
+									<div class="etiquettes" v-if="pad.etiquettes === 'activees' && item.etiquettes && item.etiquettes.length > 0">
+										<span class="etiquette" v-for="(etiquette, indexEtiquette) in item.etiquettes" :style="{'background': eclaircirCouleur(etiquette.couleur), 'border-color': etiquette.couleur, 'color': etiquette.couleur}" :key="'etiquette_' + indexEtiquette">{{ etiquette.nom }}</span>
+									</div>
+									<div class="evaluation" v-if="pad.evaluations === 'activees' && definirEvaluationCapsule(item.listeEvaluations) > 0">
+										<span class="etoiles" :title="definirEtoiles(item.listeEvaluations)">
+											<i class="material-icons" aria-hidden="true" v-for="etoile in definirEvaluationCapsule(item.listeEvaluations)" :key="'etoilepleine_' + etoile">star</i>
+											<i class="material-icons" aria-hidden="true" v-for="etoile in (5 - definirEvaluationCapsule(item.listeEvaluations))" :key="'etoilevide_' + etoile">star_outline</i>
+											<span>({{ item.listeEvaluations.length }})</span>
+										</span>
+									</div>
+									<div class="action" :style="{'color': item.couleur}">
+										<button type="button" :disabled="disabled" title="Afficher les commentaires" aria-label="Afficher les commentaires" class="bouton" @click="ouvrirModaleCommentaires(item.bloc, item.titre)" v-if="pad.commentaires === 'actives' && item.commentaires > 0"><i class="material-icons" aria-hidden="true">comment</i><span class="badge">{{ item.commentaires }}</span></button>
+										<button type="button" :disabled="disabled" title="Informations de la capsule" aria-label="Informations de la capsule" class="bouton info" :data-description="item.info"><i class="material-icons" aria-hidden="true">info</i></button>
+										<span class="media-type" v-if="item.media !== ''"><i class="material-icons" aria-hidden="true">{{ definirIconeMedia(item) }}</i></span>
+									</div>
+								</div>
+							</div>
+						</div>
+						<!-- Affichage colonne -->
+						<div id="blocs" class="colonnes" v-else-if="pad.affichage === 'colonnes'">
+							<section :id="'colonne' + indexCol" class="colonne" :class="{'large': pad.hasOwnProperty('largeur') && pad.largeur === 'large'}" v-for="(col, indexCol) in pad.colonnes" :key="'colonne' + indexCol">
+								<div class="bloc haut">
+									<div class="titre-colonne">
+										<span>{{ col }}</span>
+									</div>
+								</div>
+								<div class="conteneur-colonne ascenseur" v-if="colonnes[indexCol].length > 0">
+									<div :id="item.bloc" class="bloc" v-for="(item, indexItem) in colonnes[indexCol]" :style="{'border-color': item.couleur}" :data-bloc="item.bloc" :key="'bloc' + indexItem">
+										<div class="contenu">
+											<div class="titre" v-if="item.titre !== ''" :style="{'background': eclaircirCouleur(item.couleur)}">
+												<span>{{ item.titre }}</span>
+											</div>
+											<div class="texte" v-if="item.texte !== ''" v-html="item.texte"></div>
+											<div class="media" v-if="item.media !== ''">
+												<button type="button" class="bouton-image" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-if="item.type === 'image'" @click="afficherVisionneuse(item)"><img :src="'./fichiers/' + item.media" :alt="definirTexteAlternatif(item)"></button>
+												<button type="button" class="bouton-image" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-else-if="item.type === 'lien-image'" @click="afficherVisionneuse(item)"><img :src="item.media" :alt="definirTexteAlternatif(item)"></button>
+												<button type="button" :disabled="disabled" title="Afficher dans la visionneuse" aria-label="Afficher dans la visionneuse" v-else-if="item.type === 'audio' || item.type === 'video' || item.type === 'embed'" @click="afficherVisionneuse(item)"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></button>
+												<button type="button" :disabled="disabled" title="Ouvrir le document dans un nouvel onglet" aria-label="Ouvrir le document dans un nouvel onglet" v-else-if="item.type === 'document' || item.type === 'pdf' || item.type === 'office'" @click="afficherMedia(item)"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></button>
+												<a :href="item.media" target="_blank" title="Ouvrir le lien dans un nouvel onglet" aria-label="Ouvrir le lien dans un nouvel onglet" v-else-if="item.type === 'lien'"><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></a>
+												<a :href="'./fichiers/' + item.media" title="Télécharger" aria-label="Télécharger" download v-else><img :class="{'vignette': definirVignette(item).substring(0, 9) !== './static/'}" :src="definirVignette(item)"></a>
+											</div>
+											<div class="etiquettes" v-if="pad.etiquettes === 'activees' && item.etiquettes && item.etiquettes.length > 0">
+												<span class="etiquette" v-for="(etiquette, indexEtiquette) in item.etiquettes" :style="{'background': eclaircirCouleur(etiquette.couleur), 'border-color': etiquette.couleur, 'color': etiquette.couleur}" :key="'etiquette_' + indexEtiquette">{{ etiquette.nom }}</span>
+											</div>
+											<div class="evaluation" v-if="pad.evaluations === 'activees' && definirEvaluationCapsule(item.listeEvaluations) > 0">
+												<span class="etoiles" :title="definirEtoiles(item.listeEvaluations)">
+													<i class="material-icons" aria-hidden="true" v-for="etoile in definirEvaluationCapsule(item.listeEvaluations)" :key="'etoilepleine_' + etoile">star</i>
+													<i class="material-icons" aria-hidden="true" v-for="etoile in (5 - definirEvaluationCapsule(item.listeEvaluations))" :key="'etoilevide_' + etoile">star_outline</i>
+													<span>({{ item.listeEvaluations.length }})</span>
+												</span>
+											</div>
+											<div class="action" :style="{'color': item.couleur}">
+												<button type="button" :disabled="disabled" title="Afficher les commentaires" aria-label="Afficher les commentaires" class="bouton" @click="ouvrirModaleCommentaires(item.bloc)" v-if="pad.commentaires === 'actives' && item.commentaires > 0"><i class="material-icons" aria-hidden="true">comment</i><span class="badge">{{ item.commentaires }}</span></button>
+												<button type="button" :disabled="disabled" title="Informations de la capsule" aria-label="Informations de la capsule" class="bouton info" :data-description="item.info"><i class="material-icons" aria-hidden="true">info</i></button>
+												<span class="media-type" v-if="item.media !== ''"><i class="material-icons" aria-hidden="true">{{ definirIconeMedia(item) }}</i></span>
+											</div>
+										</div>
+									</div>
+								</div>
+							</section>
+						</div>
+					</div>
+
+					<div class="conteneur-modale" v-if="modaleCommentaires">
+						<div id="discussion" class="modale" role="dialog" aria-modal="true" :aria-label="titre">
+							<div class="en-tete">
+								<span class="titre">{{ titre }}</span>
+								<button type="button" title="Fermer" aria-label="Fermer" class="fermer" @click="fermerModaleCommentaires"><i class="material-icons" aria-hidden="true">close</i></span>
+							</div>
+							<ul class="commentaires ascenseur">
+								<li v-for="(entreeCommentaire, indexEntreeCommentaire) in commentaires" :key="indexEntreeCommentaire">
+									<span class="meta">// {{ noms[entreeCommentaire.identifiant] }}</span>
+									<div class="texte" v-html="entreeCommentaire.texte"></div>
+								</li>
+							</ul>
+						</div>
+					</div>
+					
+					<div id="conteneur-chargement" v-if="chargement">
+						<div id="chargement">
+							<div class="spinner">
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+								<div></div>
+							</div>
+						</div>
+					</div>
+
+					<div id="masque"></div>
+				</main>
+			</div>
+			
+			<script type="text/javascript">
+				var vm = new Vue({
+					el: '#app',
+					data: {
+						chargement: true,
+						titreTronque: false,
+						infobulleTitre: false,
+						texteTitre: '',
+						modaleCommentaires: false,
+						pad: {"titre":"L1 – LVA : Makanan Khas","affichage":"mur","ordre":"croissant","largeur":"normale","colonnes":"[]","fond":"/img/fond6.png","fondRepete":"desactive","commentaires":"desactives","evaluations":"desactivees","etiquettes":"desactivees"},
+						blocs: [{"bloc":"bloc-id-17945638308271487500070395ae6","titre":"Rendang (Anton dan Asma)","texte":"<div>Makanan yang kami pilih adalah rendang. Rendang berasal dari Sumatra. Makanan itu termasuk makanan utama. Bahan utamanya adalah daging sapi. Bahan lain adalah santan dan bawang putih. Rasanya gurih, asin dan pedas. Proses memasak utamanya adalah direbus<\/div><div>Orang Indonesia biasanya makan rendang pada siang dan malam.&nbsp;<\/div><div><br><\/div><div>Rendang terkenal karena rasanya kaya. Makanan ini salah satu makanan yang paling enak. Makanannya menarik karena daging direbus dalam waktu yang lama.<\/div>","media":"rendang_wslhl79ocl.jpg","alt":"Rendang yang enak","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#f59f00","identifiant":"u32bc03d5ba32","nom":"Anton","info":"Créée le 13/11/2026 à 09:57 par Anton. Modifiée le 19/11/2026 à 21:15.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-1794564831779767b48786d697bc0","titre":"Coto Makassar (Alison dan Sabrina)","texte":"<div>Nama makananya Coto Makassar. Coto Makassar berasal dari Makassar yang adalah kota Sulawesi Selatan. Buhan utama daging sapi dan ada dua bahan lain yang adalah bumbu dan katcang tanah. Coto Makassar asin dan kadang-kadang pedas. Makanan itu direbus. Orang biasanya makan Coto Makassar untuk sarapan. Makanan itu terkenal karena Raja makan itu. Sekarang kita makan Coto Makassar ketika ada pernikahan dan perayaan keargamaan.<\/div><div><br><\/div><div>Sabrina FERRAND et Alison PEARCE<\/div>","media":"coto-makassar_roq6mdm934n.webp","alt":"","iframe":"","type":"image","source":"web","vignette":"","etiquettes":[],"colonne":"0","couleur":"#1098ad","identifiant":"u32bc03d5ba32","nom":"Anton","info":"Créée le 13/11/2026 à 10:13 par Anton. Modifiée le 03/12/2026 à 09:48.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17945650999935619bbc97c1bc9aa","titre":"Sate Lilit","texte":"<div>Namanya Sate Lilit.<\/div><div>Sate Lilit dari Bali.<\/div><div><br><\/div><div>Makanan itu termasuk makan utama.<\/div><div>Bahan utamanya adalah daging<\/div><div>Lemon, rempah-rempah dan santan.<\/div><div>Rasanya adalah asin, gurih/umami.<\/div><div>Memasak Sate Lilit dibakar.<\/div><div><br><\/div><div>Orang makan Sate Lilit ketika makan siang.<\/div><div>Sate Lilit terkenal karena kaya rasa.<\/div><div>Kadang-kadang orang memasak Sate Lilit dengan daging kura-kura<\/div><div><br><\/div><div>Nathanaël &amp; Rosie<\/div><div><br><\/div>","media":"sate-lilit-3767458158_yu59rdb8cvj.jpg","alt":"","iframe":"","type":"image","source":"","vignette":"/img/telechargement.png","etiquettes":[],"colonne":"0","couleur":"#37b24d","identifiant":"u243978ad032e8","nom":"VH5499","info":"Créée le 13/11/2026 à 10:18 par VH5499. Modifiée le 03/12/2026 à 09:49.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-1795105920812eeb8d379a6522ee0","titre":"Serabi/Surabi Bandung","texte":"<div>Nama makanannya Serabi/Surabi Bandung. Serabi Bandung berasal dari Bandung yang adalah kota di Jawa Barat. Kita makan Serabi Bandung sebagai makanan penutup atau camilan. Ada dua bahan utama: tepung beras dan santan, tetapi kita bisa makan Serabi Bandung dengan rasa asin atau manis. Untuk memasak makanan ini, kita memakai proses yang khusus karena Serabi adalah masakan tradisional Indonesia. Orang biasanya makan Serabi Bandung untuk sarapan atau camilan. Makanan ini terkenal karena ia dari kerajaan Mataram di Jawa pada zaman dahulu. Itu makanan khas yang dimakan orang-orang kaya. Makanan itu masih jadi salah satu masakan tradisional sampai hari ini.<\/div><div><br><\/div><div>Alison PEARCE &amp; Sabrina FERRAND&nbsp;<\/div>","media":"serabi_8tvdin7iv6r.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#7048e8","identifiant":"u750a211af085","nom":"Sabrina ","info":"Créée le 19/11/2026 à 16:32 par Sabrina . Modifiée le 03/12/2026 à 09:54.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17951187024702e81f08828689644","titre":"Mie Aceh","texte":"<div>Nama makanan itu Mie Aceh.<\/div><div>Mie Aceh berasal dari Aceh, di pulau Sumatra.<\/div><div><div>Makanannya itu termasuk makanan utama.<\/div><\/div><div>Mie bahan utama Mie Aceh.<\/div><div>Rempah kari dan daging adalah bahan sekunder Mie Aceh.<\/div><div>Rasa makanannya pedas dan umami.<\/div><div>Proses memasak utama untuk mie aceh adalah digoreng.<\/div><div>Orang biasanya makan makanan ini untuk makan siang.<\/div><div>Mie Aceh terkenal karena itu adalah makanan budaya dari Aceh dan digoreng.<\/div><div>Makanannya punya pengaruh dari Cina dan India.<\/div>","media":"variations_99t9btaawtu.webp","alt":"","iframe":"","type":"image","source":"","vignette":"/img/telechargement.png","etiquettes":[],"colonne":"0","couleur":"#0c90a1","identifiant":"u1092ca825e698","nom":"XB7375","info":"Créée le 19/11/2026 à 20:05 par XB7375. Modifiée le 03/12/2026 à 09:56.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-179512247949308a5cc2da7404dc7","titre":"Ayam Betutu (ANTON DAN ASMA)","texte":"<div>Makanan lain yang kami pilih adalah ayam betutu. Ayam betutu berasal dari Bali. Makanan itu termasuk makanan utama. Bahan utamanya adalah ayam. Bahan lain adalah bawang merah dan bawang putih. Rasanya gurih dan asin. Proses memasak utamanya adalah dikukus dan dipanggang.<\/div><div>Orang Indonesia biasanya makan itu pada siang dan malam.&nbsp;<\/div><div><br><\/div><div>Ayam betutu terkenal karena rasanya kaya.&nbsp;<\/div>","media":"ayam_betutu_12fis4hzaif.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#242f3d","identifiant":"u32bc03d5ba32","nom":"Anton","info":"Créée le 19/11/2026 à 21:07 par Anton. Modifiée le 03/12/2026 à 09:57.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17957725388971248da88a6e712d4","titre":"Confit de canard (Anton dan Nathanaël)","texte":"<div>Makanan yang kami pilih adalah Confit de canard.&nbsp;Makanan itu berasal dari Prancis Barat Daya. Makanan itu termasuk makanan utama. Bahan utamanya adalah daging bebek. Tidak ada bahan lain karena makanan itu ada satu bahan saja. Rasanya asin dan mengenyangkan. Proses memasak utamanya adalah dipanggang dan direbus di dalam lemak bebek.<\/div><div>Orang Prancis biasanya makan Confit de canard pada malam.<\/div><div><br><\/div><div>Ini terkenal karena ini makanan yang orang Prancis sering makan untuk Natal. Makanan ini menarik karena direbus di dalam lemak bebek dalam waktu dua jam.<\/div>","media":"bebek_lstomi96iuj.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#242f3d","identifiant":"u32bc03d5ba32","nom":"Anton","info":"Créée le 27/11/2026 à 09:42 par Anton. Modifiée le 03/12/2026 à 09:58.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17957728750743f4803c1df45f07e","titre":"Croissant [Sabrina Ferrand, Axelle Dino, Iris Dieuset] ","texte":"<div><i><b>Nama makananya Croissant<\/b><\/i>, makanan itu dari Austria tetapi sangat populer dari Paris atau dari Prancis. Kita makan Croissant untuk sarapan atau camilan. Bahan utamanya adalah mentega tetapi ada telur atau tepung juga. Jadi rasa makanan itu manis dan gurih. Proses memasak makanan itu dipanggang. Orang biasanya makan croissant pagi hari untuk sarapan. Croissant adalah simbol budaya Perancis. Akhirnya, Croissant bisa manis dan asin.<\/div>","media":"fd3966ba54cb69f31dd8b9a98d972a31_pliwj0viy3f.jpg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#ff00ff","identifiant":"u750a211af085","nom":"Sabrina ","info":"Créée le 27/11/2026 à 09:47 par Sabrina . Modifiée le 03/12/2026 à 10:00.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-1795773795783cacc75bbf084085f","titre":"raclette ( Alex dan Léna )","texte":"<div>Nama makanannya adalah raclette. Makanannya berasal dari Savoie. Makanan itu termasuk makanan utama. Bahan utama makanan itu keju khusus, kentang, dan daging juga. Rasa makanan itu adalah asin dan gurih. Proses memasak utama untuk makanan itu adalah direbus.&nbsp;Orang biasanya makan makanan itu untuk makan malam atau acara khusus.&nbsp;Makanan itu terkenal karena ada banyak orang yang suka makanannya. Namanya berasal dari kata kerja “racler”. Apa<span style=\"font-family: -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen-Sans, Ubuntu, Cantarell, &quot;Helvetica Neue&quot;, sans-serif;\">lagi makanannya punya satu hari yang khusus.&nbsp;<\/span><\/div>","media":"img_3349_m3ijvo92cuc.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#d6336c","identifiant":"u06cfc449c149","nom":"AX4089","info":"Créée le 27/11/2026 à 10:03 par AX4089. Modifiée le 03/12/2026 à 10:01.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17957740245566cd2cd9a7a060b91","titre":"Magret de canard  (Alison dan Rosie)","texte":"<div>Nama makanannya adalah Magret de canard (bebek 🦆).&nbsp;<\/div><div>Makanan itu berasal dari daerah Gers di selatan barat Prancis. Magret de canard adalah makanan utama dan bahan utama daging bebek. Tetapi ada bahan lain, seperti rempah-rempah atau kadang-kadang buah-buahan atau madu. Makanan itu asin tetapi ia bisa manis juga. Ia dibakar. Orang Prancis makan itu seperti makan siang atau makan malam karena itu makanan utama.<\/div><div>Makanannya terkenal berkat koki Prancis André Daguin. kira-kira 90% daging bebek untuk magret de canard berasal dari selatan barat Prancis.<\/div>","media":"030520241714734105_qdkeh9739xl.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#f76707","identifiant":"u243978ad032e8","nom":"KG5457","info":"Créée le 27/11/2026 à 10:07 par KG5457. Modifiée le 03/12/2026 à 10:03.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17957741373329852aa5d6715ff69","titre":"Ratatouille (Émilie/ Corentin)","texte":"<div>Nama makanannya ratatouille. Makanan itu berasal dari Nice. Makanan itu termasuk Makanan utama. Bahan utama makanan itu adalah sayuran: zucchini, saus tomat, terong. Rasa makanan asin. Proses memasak utama untuk makanan itu direbus. Makanan itu untuk makan siang dan makan malam juga. Makanan itu mengapa ada film \"Ratatouille\".<\/div>","media":"img_8492_9ayw8nqb4oa.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#7048e8","identifiant":"ud730c62dad7d8","nom":"RJ5921","info":"Créée le 27/11/2026 à 10:08 par RJ5921. Modifiée le 03/12/2026 à 10:05.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-1795774253356d92d40665e968c05","titre":"Bœuf bourguignon (India dan Chloé) ","texte":"<div>Nama makananya daging sapi bourguignon.<\/div><div>Makanan itu dari Bourgogne.<\/div><div>Makanan itu termasuk makanan utama.<\/div><div>Bahan utamanya daging sapi dari Bourgogne dan&nbsp;<span style=\"font-family: -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen-Sans, Ubuntu, Cantarell, &quot;Helvetica Neue&quot;, sans-serif;\">sayuran.<\/span><\/div><div>Makanan itu manis dan asin .<\/div><div>Memasak makanan itu direbus.<\/div><div>Makanan itu untuk makan siang atau makan makan.<\/div><div>Ia terkenal kerena ...&nbsp;<\/div>","media":"img_3639_7vepg2bu2bl.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#242f3d","identifiant":"u32f79157ece38","nom":"FS3242","info":"Créée le 27/11/2026 à 10:10 par FS3242. Modifiée le 03/12/2026 à 10:06.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17957744810073432db99782eddb2","titre":"Keju Khas Prancis ","texte":"<div>Keju berasal dari Prancis.&nbsp;<\/div><div>Keju itu makanan penutup.<\/div><div>Susu bahan utama keju.<\/div><div><br><\/div><div><br><\/div><div>...&nbsp;<br>❌<\/div><div><u><i>(Keju bukan atau tiga bahan&nbsp;<\/i><\/u><\/div><div><u><i>Keju itu Bagaimana Kayak akan umani&nbsp;<\/i><\/u><\/div><div><u><i>Difermentasi Susu<\/i><\/u><\/div><div><u><i>Mereka makan keju itu pentup<\/i><\/u><\/div><div><u><i>Keju terre la sadnya baik<\/i><\/u><\/div><div><u><i>Orang Prancis makan banyan keju)<\/i><\/u><\/div>","media":"","alt":"","iframe":"","type":"","source":"","vignette":"/img/telechargement.png","etiquettes":[],"colonne":"0","couleur":"#242f3d","identifiant":"u78925c3a2a0f","nom":"VX6489","info":"Créée le 27/11/2026 à 10:14 par VX6489. Modifiée le 03/12/2026 à 10:09.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0},{"bloc":"bloc-id-17957804432969735a189b1f4ddcb","titre":"Baguette (Asma dan Agathe)","texte":"<div>Nama makanannya adalah baguette. Baguette berasal dari kota Paris. Makanan ini termasuk camilan. Bahan utama makanan ini adalah : air, tepung, garam, ragi roti. Lalu, bahan lainnya adalah: biji wijen, cokelat, gula pasir. Rasa makanan ini kombinasi. Kita memasak baguette dipanggang. Orang makan makanan ini kapan saja. Baguette terkenal karena makanan khas Prancis. Semua orang suka baguette.<br><\/div>","media":"img_1783_l0cj8ai6sc.jpeg","alt":"","iframe":"","type":"image","source":"","vignette":"","etiquettes":[],"colonne":"0","couleur":"#242f3d","identifiant":"ue69332843a76","nom":"ZS7064","info":"Créée le 27/11/2026 à 11:54 par ZS7064. Modifiée le 03/12/2026 à 10:11.","listeCommentaires":[],"commentaires":0,"listeEvaluations":[],"evaluations":0}],
+						colonnes: [],
+						commentaires: [],
+						panneaux: [],
+						noms: {},
+						nom: '',
+						titre: '',
+						defilement: false,
+						depart: 0,
+						distance: 0,
+						elementPrecedent: null
+					},
+					computed: {
+						disabled () {
+							return this.modaleCommentaires ? true : false
+						}
+					},
+					created () {
+						if (this.pad.ordre === 'decroissant') {
+							this.blocs.reverse()
+						}
+						if (this.pad.affichage === 'colonnes') {
+							this.definirColonnes(this.blocs)
+						}
+					},
+					mounted () {
+						this.nom = this.genererPseudo()
+						const noms = {}
+						this.blocs.forEach((bloc) => {
+							if (bloc.hasOwnProperty('couleur') === false || bloc.couleur === null || typeof bloc.couleur !== 'string') {
+								bloc.couleur = '#242f3d'
+							}
+							if (noms.hasOwnProperty(bloc.identifiant) === false) {
+								noms[bloc.identifiant] = bloc.nom
+							}
+							bloc.listeCommentaires.forEach((commentaire) => {
+								if (noms.hasOwnProperty(commentaire.identifiant) === false) {
+									noms[commentaire.identifiant] = this.genererPseudo()
+								}
+							})
+						})
+						this.noms = noms
+						document.title = this.pad.titre + ' - Digipad by La Digitale'
+						this.chargement = false
+						this.$nextTick(() => this.initialiserTitre())
+						if (this.pad.affichage === 'colonnes') {
+							this.$nextTick(() => {
+								this.activerDefilementHorizontal()
+							})
+						}
+						document.addEventListener('keydown', this.gererClavier, false)
+					},
+					beforeDestroy () {
+						this.observateurTitre?.disconnect()
+						if (this.fermerInfobulleTitre) {
+							document.removeEventListener('click', this.fermerInfobulleTitre, false)
+							document.removeEventListener('keydown', this.fermerInfobulleTitre, false)
+						}
+						this.desactiverDefilementHorizontal()
+						document.removeEventListener('keydown', this.gererClavier, false)
+					},
+					methods: {
+						initialiserTitre () {
+							const titre = document.querySelector('#titre')
+							if (titre && typeof ResizeObserver !== 'undefined' && titre !== this.elementTitre) {
+								this.observateurTitre?.disconnect()
+								this.observateurTitre = new ResizeObserver(() => this.verifierTitre())
+								this.observateurTitre.observe(titre)
+								this.elementTitre = titre
+							}
+							if (!this.fermerInfobulleTitre) {
+								this.fermerInfobulleTitre = (event) => {
+									if (!this.infobulleTitre) return
+									if (event.type === 'keydown' ? event.key === 'Escape' : !event.target.closest('#titre, #infobulle-titre')) {
+										this.infobulleTitre = false
+									}
+								}
+								document.addEventListener('click', this.fermerInfobulleTitre, false)
+								document.addEventListener('keydown', this.fermerInfobulleTitre, false)
+							}
+							this.verifierTitre()
+						},
+						verifierTitre () {
+							const titre = document.querySelector('#titre')
+							this.texteTitre = titre ? titre.textContent.trim() : ''
+							this.titreTronque = titre ? titre.scrollWidth > titre.clientWidth + 1 : false
+							if (!this.titreTronque) {
+								this.infobulleTitre = false
+							}
+						},
+						basculerInfobulleTitre () {
+							this.infobulleTitre = this.titreTronque ? !this.infobulleTitre : false
+						},
+						ouvrirModaleCommentaires (bloc) {
+							let commentaires = []
+							let titre = ''
+							this.blocs.forEach((item) => {
+								if (item.bloc === bloc) {
+									commentaires = item.listeCommentaires
+									titre = item.titre
+								}
+							})
+							if (commentaires.length > 0) {
+								this.elementPrecedent = (document.activeElement || document.body)
+								this.commentaires = commentaires
+								this.titre = titre
+								this.modaleCommentaires = true
+								this.$nextTick(() => {
+									document.querySelector('.modale .fermer')?.focus()
+								})
+							}
+						},
+						fermerModaleCommentaires () {
+							this.modaleCommentaires = false
+							this.commentaires = []
+							this.titre = ''
+							this.gererFocus()
+						},
+						gererFocus () {
+							this.$nextTick(() => {
+								if (this.elementPrecedent) {
+									this.elementPrecedent.focus()
+									this.elementPrecedent = null
+								}
+							})
+						},
+						definirFond (fond) {
+							if (fond.substring(0, 1) === '#') {
+								return { backgroundColor: fond }
+							} else if (fond.includes('/img/')) {
+								return { backgroundImage: 'url(./static/' + fond + ')' }
+							} else {
+								return { backgroundImage: 'url(./fichiers/' + fond.split('/').pop() + ')' }
+							}
+						},
+						definirLargeurCapsules () {
+							switch (this.pad.largeur) {
+								case 'large':
+									return { default: 4, 1729: 4, 1449: 3, 1365: 2, 899: 2, 499: 1 }
+								default:
+									return { default: 5, 1729: 5, 1449: 4, 1365: 3, 899: 2, 499: 1 }
+							}
+						},
+						definirColonnes (blocs) {
+							const colonnes = []
+							if (this.pad.colonnes && JSON.parse(this.pad.colonnes).length > 0) {
+								this.pad.colonnes = JSON.parse(this.pad.colonnes)
+								this.pad.colonnes.forEach(() => {
+									colonnes.push([])
+								})
+								blocs.forEach((bloc, index) => {
+									if (bloc.colonne !== undefined) {
+										colonnes[parseInt(bloc.colonne, 10)].push(bloc)
+									} else {
+										blocs[index].colonne = 0
+										colonnes[bloc.colonne].push(bloc)
+									}
+								})
+							} else {
+								this.pad.colonnes.push('Colonne sans titre')
+								colonnes.push([])
+								blocs.forEach((bloc, index) => {
+									blocs[index].colonne = 0
+									colonnes[0].push(bloc)
+								})
+							}
+							this.blocs = blocs
+							this.colonnes = colonnes
+						},
+						afficherMedia (item) {
+							let lien
+							if (this.verifierURL(item.media) === true) {
+								lien = item.media
+							} else {
+								lien = './fichiers/' + item.media
+							}
+							window.open(lien, '_blank')
+						},
+						echapperAttribut (texte) {
+							return String(texte).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+						},
+						definirTexteAlternatif (item) {
+							if (item && typeof item.alt === 'string') {
+								return item.alt
+							}
+							return ''
+						},
+						definirVignette (item) {
+							let vignette
+							if (item.vignette && item.vignette !== '' && this.verifierURL(item.vignette) === false && String(item.vignette).includes('/img/')) {
+								vignette = './static/img/' + item.vignette.split('/').pop()
+							} else if (item.vignette && item.vignette !== '' && this.verifierURL(item.vignette) === false && !String(item.vignette).includes('/img/')) {
+								vignette = './fichiers/' + item.vignette.split('/').pop()
+							} else if (item.vignette && item.vignette !== '' && this.verifierURL(item.vignette) === true) {
+								vignette = item.vignette
+							}
+							return vignette
+						},
+						definirIconeMedia (item) {
+							let icone
+							switch (item.type) {
+								case 'image':
+								case 'lien-image':
+									icone = 'image'
+									break
+								case 'audio':
+									icone = 'volume_up'
+									break
+								case 'video':
+									icone = 'movie'
+									break
+								case 'pdf':
+								case 'document':
+								case 'office':
+									icone = 'description'
+									break
+								case 'lien':
+									icone = 'link'
+									break
+								case 'embed':
+									if (item.source === 'youtube' || item.source === 'vimeo' || item.source === 'dailymotion' || item.source === 'digiview') {
+										icone = 'movie'
+									} else if (item.source === 'slideshare' || item.media.includes('wikipedia.org') || item.media.includes('drive.google.com') || item.media.includes('docs.google.com')) {
+										icone = 'description'
+									} else if (item.source === 'flickr') {
+										icone = 'image'
+									} else if (item.source === 'soundcloud' || item.media.includes('vocaroo.com') || item.media.includes('voca.ro')) {
+										icone = 'volume_up'
+									} else if (item.media.includes('google.com/maps')) {
+										icone = 'place'
+									} else if (item.source === 'etherpad' || item.media.includes('framapad.org')) {
+										icone = 'group_work'
+									} else {
+										icone = 'web'
+									}
+									break
+								default:
+									icone = 'save_alt'
+									break
+							}
+							return icone
+						},
+						afficherVisionneuse (item) {
+							if (this.panneaux.map((e) => { return e.id }).includes('panneau_' + item.bloc) === false) {
+								this.elementPrecedent = (document.activeElement || document.body)
+								const imageId = 'image-' + Date.now()
+								let html = ''
+								switch (item.type) {
+									case 'image':
+										html = '<span id="' + imageId + '" class="image"><img src="./fichiers/' + item.media + '" alt="' + this.echapperAttribut(this.definirTexteAlternatif(item)) + '"></span>'
+										break
+									case 'lien-image':
+										html = '<span id="' + imageId + '" class="image"><img src="' + item.media + '" alt="' + this.echapperAttribut(this.definirTexteAlternatif(item)) + '"></span>'
+										break
+									case 'audio':
+										html = '<audio controls preload="metadata" src="./fichiers/' + item.media + '"></audio>'
+										break
+									case 'video':
+										html = '<video controls playsinline crossOrigin="anonymous" src="./fichiers/' + item.media + '"></video>'
+										break
+									case 'embed':
+										if (item.source === 'etherpad') {
+											html = '<iframe src="' + item.media + '?userName=' + this.nom + '" allowfullscreen></iframe>'
+										} else if (this.verifierURL(item.iframe) === true) {
+											html = '<iframe src="' + item.iframe + '" allowfullscreen></iframe>'
+										} else {
+											html = '<div class="html">' + item.iframe + '</div>'
+										}
+										break
+								}
+								this.$nextTick(() => {
+									let largeurPanneau = '320px'
+									let hauteurPanneau = '312px'
+									let position = 'center'
+									if (document.querySelector('#page').offsetWidth > 1023) {
+										largeurPanneau = '948px'
+										hauteurPanneau = '940px'
+										position = { my: 'center', at: 'center', offsetX: 0, offsetY: this.convertirRem(2) }
+									} else if (document.querySelector('#page').offsetWidth < 1024 && document.querySelector('#page').offsetWidth > 359) {
+										largeurPanneau = document.querySelector('#page').offsetWidth - this.convertirRem(3) + 'px'
+										hauteurPanneau = '500px'
+										if (parseInt(largeurPanneau, 10) < 328) {
+											largeurPanneau = '328px'
+										}
+										position = { my: 'center', at: 'center', offsetX: 0, offsetY: this.convertirRem(2) }
+									}
+									if (parseInt(hauteurPanneau, 10) > document.querySelector('#page').offsetHeight - this.convertirRem(7)) {
+										hauteurPanneau = document.querySelector('#page').offsetHeight - this.convertirRem(7) + 'px'
+									}
+									const snapOptions = this.definirOptionsSnap()
+									const panneau = jsPanel.create({
+										id: 'panneau_' + item.bloc,
+										animateIn: 'jsPanelFadeIn',
+										animateOut: 'jsPanelFadeOut',
+										iconfont: 'material-icons',
+										closeOnEscape: true,
+										border: '4px solid ' + item.couleur,
+										headerTitle: this.echapperAttribut(item.titre),
+										position: 'center',
+										maximizedMargin: 0,
+										syncMargins: true,
+										resizeit: {
+											minWidth: 200,
+											minHeight: 150
+										},
+										panelSize: {
+											width: largeurPanneau,
+											height: hauteurPanneau
+										},
+										content: html,
+										callback: (panel) => {
+											panel.setControlStatus('normalize', 'hide')
+											panel.setControlStatus('minimize', 'remove')
+											document.querySelector('#masque').classList.add('ouvert')
+											if (item.type === 'image' || item.type === 'lien-image') {
+												document.querySelector('#' + imageId + ' img').style.maxHeight = document.querySelector('#' + panel.id + ' .jsPanel-content').clientHeight + 'px'
+											} else if (item.type === 'audio') {
+												panel.resize({
+													width: largeurPanneau,
+													height: '150px'
+												}).reposition()
+											}
+											if (panel.querySelector('.jsPanel-btn-smallify')) {
+												panel.querySelector('.jsPanel-btn-smallify').title = 'Plier/déplier'
+												panel.querySelector('.jsPanel-btn-smallify').ariaLabel = 'Plier/déplier'
+												panel.querySelector('.jsPanel-btn-smallify').addEventListener('keydown', (e) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault()
+														e.stopPropagation()
+														if (panel.status === 'smallified') {
+															panel.unsmallify()
+														} else {
+															panel.smallify()
+														}
+													}
+												})
+											}
+											if (panel.querySelector('.jsPanel-btn-normalize')) {
+												panel.querySelector('.jsPanel-btn-normalize').title = 'Normaliser'
+												panel.querySelector('.jsPanel-btn-normalize').ariaLabel = 'Normaliser'
+												panel.querySelector('.jsPanel-btn-normalize').addEventListener('keydown', (e) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault()
+														e.stopPropagation()
+														panel.normalize()
+														panel.querySelector('.jsPanel-btn-maximize')?.focus()
+													}
+												})
+											}
+											if (panel.querySelector('.jsPanel-btn-maximize')) {
+												panel.querySelector('.jsPanel-btn-maximize').title = 'Maximiser'
+												panel.querySelector('.jsPanel-btn-maximize').ariaLabel = 'Maximiser'
+												panel.querySelector('.jsPanel-btn-maximize').addEventListener('keydown', (e) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault()
+														e.stopPropagation()
+														panel.maximize()
+														panel.querySelector('.jsPanel-btn-normalize')?.focus()
+													}
+												})
+											}
+											if (panel.querySelector('.jsPanel-btn-close')) {
+												panel.querySelector('.jsPanel-btn-close').title = 'Fermer'
+												panel.querySelector('.jsPanel-btn-close').ariaLabel = 'Fermer'
+												panel.querySelector('.jsPanel-btn-close').addEventListener('keydown', (e) => {
+													if (e.key === 'Enter' || e.key === ' ') {
+														e.preventDefault()
+														e.stopPropagation()
+														panel.close()
+													}
+												})
+											}
+										},
+										onmaximized: (panel) => {
+											if (item.type === 'image' || item.type === 'lien-image') {
+												document.querySelector('#' + imageId + ' img').style.maxHeight = document.querySelector('#' + panel.id + ' .jsPanel-content').clientHeight + 'px'
+											}
+										},
+										onbeforeclose: (panel) => {
+											const panneaux = document.querySelectorAll('.jsPanel')
+											if (document.querySelector('#masque') && panneaux.length === 1) {
+												document.querySelector('#masque').classList.remove('ouvert')
+											}
+											const indexPanneau = this.panneaux.findIndex(panneau => panneau.id === panel.id)
+											if (indexPanneau !== -1) {
+												this.panneaux.splice(indexPanneau, 1)
+											}
+											if (this.panneaux.length === 0) {
+												this.gererFocus()
+											} else {
+												this.$nextTick(() => {
+													const id = this.panneaux[this.panneaux.length - 1].id
+													if (id) {
+														this.elementPrecedent = document.querySelector('#' + id.replace('panneau_', '') + ' .media')?.firstElementChild || document.body
+														document.querySelector('#' + id + ' .jsPanel-btn-close')?.focus()
+													}
+												})
+											}
+											return true
+										},
+										dragit: {
+											snap: snapOptions
+										}
+									})
+									this.panneaux.push(panneau)
+									this.$nextTick(() => {
+										document.querySelector('#panneau_' + item.bloc + ' .jsPanel-btn-close')?.focus()
+									})
+								})
+							}
+						},
+						definirOptionsSnap () {
+							let snapOptions
+							if (window.innerHeight < window.innerWidth) {
+								snapOptions = {
+									sensitivity: 40,
+									repositionOnSnap: true,
+									resizeToPreSnap: true,
+									snapLeftTop: (panel) => {
+										panel.resize({ width: '50%', height: '100%' })
+									},
+									snapRightTop: (panel) => {
+										panel.resize({ width: '50%', height: '100%' })
+									},
+									snapLeftBottom: (panel) => {
+										panel.resize({ width: '50%', height: '100%' })
+									},
+									snapRightBottom: (panel) => {
+										panel.resize({ width: '50%', height: '100%' })
+									},
+									snapCenterTop: false,
+									snapRightCenter: false,
+									snapCenterBottom: false,
+									snapLeftCenter: false
+								}
+							} else {
+								snapOptions = {
+									sensitivity: 15,
+									repositionOnSnap: true,
+									resizeToPreSnap: true,
+									snapCenterTop: (panel) => {
+										panel.resize({ width: '100%', height: '50%' })
+									},
+									snapCenterBottom: (panel) => {
+										panel.resize({ width: '100%', height: '50%' })
+									},
+									snapLeftTop: false,
+									snapRightCenter: false,
+									snapRightBottom: false,
+									snapRightTop: false,
+									snapLeftBottom: false,
+									snapLeftCenter: false
+								}
+							}
+							return snapOptions
+						},
+						convertirRem (rem) {
+							return rem * parseFloat(getComputedStyle(document.documentElement).fontSize)
+						},
+						definirEtoiles (evaluations) {
+							const etoiles = this.definirEvaluationCapsule(evaluations) > 1 ? this.definirEvaluationCapsule(evaluations) + ' étoiles' : this.definirEvaluationCapsule(evaluations) + ' étoile'
+							return etoiles + ' - ' + evaluations.length + ' évaluations'
+						},
+						definirEvaluationCapsule (evaluations) {
+							if (evaluations && evaluations.length > 0) {
+								let note = 0
+								evaluations.forEach((evaluation) => {
+									note = note + evaluation.etoiles
+								})
+								if (note > 0) {
+									return Math.round(note / evaluations.length)
+								} else {
+									return 0
+								}
+							} else {
+								return 0
+							}
+						},
+						verifierURL (lien) {
+							let url
+							try {
+								url = new URL(lien)
+							} catch {
+								return false
+							}
+							return url.protocol === 'http:' || url.protocol === 'https:'
+						},
+						genererPseudo () {
+							const caracteres = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+							const nom = caracteres.charAt(Math.floor(Math.random() * caracteres.length)) + caracteres.charAt(Math.floor(Math.random() * caracteres.length)) + Math.floor(Math.random() * (9999 - 1000) + 1000)
+							return nom
+						},
+						eclaircirCouleur (hex) {
+							if (hex && hex.substring(0, 1) === '#') {
+								const r = parseInt(hex.slice(1, 3), 16)
+								const v = parseInt(hex.slice(3, 5), 16)
+								const b = parseInt(hex.slice(5, 7), 16)
+								return 'rgba(' + r + ', ' + v + ', ' + b + ', ' + 0.15 + ')'
+							} else {
+								return 'transparent'
+							}
+						},
+						activerDefilementHorizontal () {
+							const pad = document.querySelector('#pad')
+							pad.addEventListener('mousedown', this.commencerDefilementHorizontal)
+							pad.addEventListener('mouseleave', this.terminerDefilementHorizontal)
+							pad.addEventListener('mouseup', this.terminerDefilementHorizontal)
+							pad.addEventListener('mousemove', this.poursuivreDefilementHorizontal)
+						},
+						desactiverDefilementHorizontal () {
+							const pad = document.querySelector('#pad')
+							pad.removeEventListener('mousedown', this.commencerDefilementHorizontal)
+							pad.removeEventListener('mouseleave', this.terminerDefilementHorizontal)
+							pad.removeEventListener('mouseup', this.terminerDefilementHorizontal)
+							pad.removeEventListener('mousemove', this.poursuivreDefilementHorizontal)
+						},
+						commencerDefilementHorizontal (event) {
+							const pad = document.querySelector('#pad')
+							this.defilement = true
+							this.depart = event.pageX - pad.offsetLeft
+							this.distance = pad.scrollLeft
+						},
+						terminerDefilementHorizontal () {
+							this.defilement = false
+						},
+						poursuivreDefilementHorizontal (event) {
+							if (!this.defilement) return
+							event.preventDefault()
+							const pad = document.querySelector('#pad')
+							const x = event.pageX - pad.offsetLeft
+							const delta = (x - this.depart) * 1.5
+							pad.scrollLeft = this.distance - delta
+						},
+						gererClavier (event) {
+							if (event.key === 'Escape' && this.modaleCommentaires) {
+								this.fermerModaleCommentaires()
+							} else if (event.key === 'Tab') {
+								if (this.modaleCommentaires) {
+									const modale = document.querySelector('.modale')
+									this.piegerFocus(event, modale)
+								} else if (this.panneaux.length > 0) {
+									const panneau = event.target.closest('.jsPanel') || document.body.querySelectorAll('.jsPanel')[0]
+									if (panneau) {
+										this.piegerFocus(event, panneau)
+									}
+								}
+							}
+						},
+						piegerFocus (event, conteneur) {
+							if (!conteneur) return
+							const verifierElementVisible = el => el.offsetWidth || el.offsetHeight || el.getClientRects().length
+							const elementsFocalisables = Array.from(conteneur.querySelectorAll('a[href], button, [tabindex]:not([tabindex="-1"])')).filter(el => !el.disabled && el.tabIndex >= 0 && verifierElementVisible(el))
+							if (elementsFocalisables.length === 0) return
+							const premier = elementsFocalisables[0]
+							const dernier = elementsFocalisables[elementsFocalisables.length - 1]
+							if (event.shiftKey) {
+								if (document.activeElement === premier) {
+									event.preventDefault()
+									dernier.focus()
+								}
+							} else {
+								if (document.activeElement === dernier) {
+									event.preventDefault()
+									premier.focus()
+								}
+							}
+						}
+					}
+				})
+			</script>
+		</body>
+	</html>
